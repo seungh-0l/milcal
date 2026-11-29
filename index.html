@@ -861,6 +861,7 @@ function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').re
 function icsDate(d){return d.replace(/-/g,'')}
 function icsUtc(d,hm){var p=d.split('-'),h=hm.split(':');var t=new Date(Date.UTC(+p[0],+p[1]-1,+p[2],+h[0]-9,+h[1]));
   return t.getUTCFullYear()+pad(t.getUTCMonth()+1)+pad(t.getUTCDate())+'T'+pad(t.getUTCHours())+pad(t.getUTCMinutes())+'00Z'}
+function qn(d){return Math.floor((+d.slice(5,7)-1)/3)+1}
 function icsInfo(e){
   var hope=e.status==='희망'?'[희망] ':'',r={allDay:true,a:evStart(e),b:evStart(e),title:'',desc:''};
   if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
@@ -870,8 +871,8 @@ function icsInfo(e){
   else if(e.type==='wout'){r.title=hope+'평일외출';r.allDay=false;r.ta='17:30';r.tb='21:00'}
   else if(e.type==='combat'){r.title=hope+'전투휴무'}
   else if(e.type==='hospital'){r.title='병원'+(e.dept?' · '+e.dept:'');if(e.rxDays>0)r.desc='처방 '+e.rxDays+'일 ('+mdw(addDays(e.date,e.rxDays))+' 종료)'}
-  else if(e.type==='out'){r.title=hope+'외출 ('+e.kind+')';r.allDay=false;r.ta='08:30';r.tb='21:00'}
-  else if(e.type==='stay'){r.title=hope+'외박 ('+e.kind+')';r.allDay=false;r.ta='08:30';r.b=addDays(e.date,1);r.tb='21:00'}
+  else if(e.type==='out'){r.title=hope+(e.kind==='정기'?qn(e.date)+'분기 정기외출':'외출 ('+e.kind+')');r.allDay=false;r.ta='08:30';r.tb='21:00'}
+  else if(e.type==='stay'){r.title=hope+(e.kind==='정기'?qn(e.date)+'분기 정기외박':'외박 ('+e.kind+')');r.allDay=false;r.ta='08:30';r.b=addDays(e.date,1);r.tb='21:00'}
   else if(e.type==='duty'){r.title='근무';r.desc=e.memo||''}
   else{r.title=etcLabel(e);r.desc=e.memo||'';r.a=evDates(e)[0];r.b=evDates(e).slice(-1)[0]}
   return r}
