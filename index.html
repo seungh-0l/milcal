@@ -569,7 +569,7 @@ function renderDay(idx){
     if(c.rx){h+='<div class="ev t-rx"><div><b>처방 약 끝남</b><p>'+esc(mdw(e.date)+(e.dept?' '+e.dept:'')+' 처방 '+e.rxDays+'일분')+'</p></div></div>';return}
     var ds=describe(e,d);
     h+='<div class="ev '+c.cls+'"'+hStyle(e)+'><div><b>'+ds.t+'</b>'+(ds.p?'<p>'+esc(ds.p)+'</p>':'')+'</div><div class="acts">'+
-      '<button data-edit="'+e.id+'">수정</button>'+
+      '<button data-ics="'+e.id+'">캘린더</button><button data-edit="'+e.id+'">수정</button>'+
       (ui.delId===e.id?'<button class="btn danger" data-del2="'+e.id+'">정말 삭제</button>':'<button data-del="'+e.id+'">삭제</button>')+'</div></div>';
   });
   document.getElementById('day').innerHTML=h;
@@ -844,6 +844,39 @@ function saveForm(){
   persist();closeForm();render();
 }
 
+/* ---------- 애플 캘린더로 보내기 (.ics, 일정 하나씩) ---------- */
+function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n')}
+function icsDate(d){return d.replace(/-/g,'')}
+function icsUtc(d,hm){var p=d.split('-'),h=hm.split(':');var t=new Date(Date.UTC(+p[0],+p[1]-1,+p[2],+h[0]-9,+h[1]));
+  return t.getUTCFullYear()+pad(t.getUTCMonth()+1)+pad(t.getUTCDate())+'T'+pad(t.getUTCHours())+pad(t.getUTCMinutes())+'00Z'}
+function icsInfo(e){
+  var hope=e.status==='희망'?'[희망] ':'',r={allDay:true,a:evStart(e),b:evStart(e),title:'',desc:''};
+  if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
+    r.title=hope+'휴가 ('+KINDS.filter(function(k){return c[k]}).map(function(k){return k+' '+c[k]}).join('·')+')';
+    r.allDay=false;r.a=e.start;r.ta='08:30';r.b=e.end;r.tb='21:00';
+    var nt=[];for(var d in e.days)if(e.notes&&e.notes[d])nt.push(md(d)+' '+e.notes[d]);r.desc=nt.join('\n')}
+  else if(e.type==='wout'){r.title=hope+'평일외출';r.allDay=false;r.ta='17:30';r.tb='21:00'}
+  else if(e.type==='combat'){r.title=hope+'전투휴무'}
+  else if(e.type==='hospital'){r.title='병원'+(e.dept?' · '+e.dept:'');if(e.rxDays>0)r.desc='처방 '+e.rxDays+'일 ('+mdw(addDays(e.date,e.rxDays))+' 종료)'}
+  else if(e.type==='out'){r.title=hope+'외출 ('+e.kind+')';r.allDay=false;r.ta='08:30';r.tb='21:00'}
+  else if(e.type==='stay'){r.title=hope+'외박 ('+e.kind+')';r.allDay=false;r.ta='08:30';r.b=addDays(e.date,1);r.tb='21:00'}
+  else if(e.type==='duty'){r.title='근무';r.desc=e.memo||''}
+  else{r.title=etcLabel(e);r.desc=e.memo||'';r.a=evDates(e)[0];r.b=evDates(e).slice(-1)[0]}
+  return r}
+function buildIcs(e){
+  var r=icsInfo(e),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
+    'UID:'+e.id+'@milcal','DTSTAMP:'+icsUtc(todayStr(),'09:00')];
+  if(r.allDay){L.push('DTSTART;VALUE=DATE:'+icsDate(r.a),'DTEND;VALUE=DATE:'+icsDate(addDays(r.b,1)))}
+  else{L.push('DTSTART:'+icsUtc(r.a,r.ta),'DTEND:'+icsUtc(r.b,r.tb))}
+  L.push('SUMMARY:'+icsEsc(r.title));if(r.desc)L.push('DESCRIPTION:'+icsEsc(r.desc));
+  L.push('END:VEVENT','END:VCALENDAR');return L.join('\r\n')+'\r\n'}
+function openIcs(e){
+  var ics=buildIcs(e),ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(ios){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);return}
+  var url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'})),a=document.createElement('a');
+  a.href=url;a.download=(icsInfo(e).title.replace(/[\\/:*?"<>|\[\]]/g,'').trim()||'일정')+'.ics';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},5000)}
+
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('button');if(!el)return;
@@ -852,6 +885,7 @@ document.addEventListener('click',function(ev){
   if(ds.nav){var l=monthList(),i=l.indexOf(ui.month)+(+ds.nav);if(l[i]){ui.month=l[i];ui.sel=(ym(T)===ui.month)?T:ui.month+'-01';ui.delId=null;renderCalendar()}return}
   if(ds.date){ui.sel=ds.date;ui.delId=null;renderCalendar();return}
   if(el.id==='add-btn'){openForm(null);return}
+  if(ds.ics){var ie=S.events.find(function(x){return x.id===ds.ics});if(ie)openIcs(ie);return}
   if(ds.edit){var e=S.events.find(function(x){return x.id===ds.edit});if(e)openForm(e);return}
   if(ds.del){ui.delId=ds.del;renderDay();return}
   if(ds.del2){S.events=S.events.filter(function(x){return x.id!==ds.del2});ui.delId=null;persist();render();return}
