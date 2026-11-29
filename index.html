@@ -345,13 +345,24 @@ function ghPull(){
     else if(!RO&&(S.updatedAt||0)>(rs.updatedAt||0))ghSchedule();
   }).catch(function(){if(!RO)setGhMsg('불러오기 실패. 인터넷 연결을 확인하세요.')});
 }
+var ICS_API='https://api.github.com/repos/seungh-0l/milcal/contents/calendar.ics',icsSha=null,lastIcs=null;
+function ghPushIcs(){
+  var ics=buildCalendar();if(ics===lastIcs)return;
+  var get=icsSha?Promise.resolve():fetch(ICS_API+'?ref=data&t='+Date.now(),{headers:ghHeaders(),cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j){icsSha=j.sha;try{if(b64u8(j.content)===ics)lastIcs=ics}catch(e){}}});
+  return get.then(function(){if(ics===lastIcs)return;
+    var body={message:'캘린더 업데이트',content:u8b64(ics),branch:'data'};if(icsSha)body.sha=icsSha;
+    return fetch(ICS_API,{method:'PUT',headers:ghHeaders(),body:JSON.stringify(body)}).then(function(r){
+      if(r.ok)return r.json().then(function(j){icsSha=j.content&&j.content.sha;lastIcs=ics});
+      icsSha=null;});
+  }).catch(function(){});
+}
 function ghSchedule(){if(!GH||RO||!ghTok)return;clearTimeout(ghTimer);ghTimer=setTimeout(ghPush,1200)}
 function ghPush(){
   if(ghBusy){ghSchedule();return}
   ghBusy=true;var at=S.updatedAt;
   var body={message:'일정 업데이트',content:u8b64(JSON.stringify(S)),branch:'data'};if(ghSha)body.sha=ghSha;
   fetch(GH_API,{method:'PUT',headers:ghHeaders(),body:JSON.stringify(body)}).then(function(r){
-    if(r.ok)return r.json().then(function(j){ghSha=j.content&&j.content.sha;setGhMsg('저장됨 · 링크를 연 사람에게 바로 보입니다')});
+    if(r.ok)return r.json().then(function(j){ghSha=j.content&&j.content.sha;setGhMsg('저장됨 · 링크를 연 사람에게 바로 보입니다');return ghPushIcs()});
     if(r.status===409||r.status===422)return ghFetch().then(function(rs){if(rs&&(rs.updatedAt||0)>(at||0)){S=rs;render()}else ghSchedule()});
     if(r.status===401||r.status===403)setGhMsg('저장 실패: 토큰이 잘못됐거나 권한이 없습니다.');
     else setGhMsg('저장 실패 (HTTP '+r.status+'). 잠시 후 다시 시도합니다.'),ghSchedule();
@@ -569,7 +580,7 @@ function renderDay(idx){
     if(c.rx){h+='<div class="ev t-rx"><div><b>처방 약 끝남</b><p>'+esc(mdw(e.date)+(e.dept?' '+e.dept:'')+' 처방 '+e.rxDays+'일분')+'</p></div></div>';return}
     var ds=describe(e,d);
     h+='<div class="ev '+c.cls+'"'+hStyle(e)+'><div><b>'+ds.t+'</b>'+(ds.p?'<p>'+esc(ds.p)+'</p>':'')+'</div><div class="acts">'+
-      '<button data-ics="'+e.id+'">캘린더</button><button data-edit="'+e.id+'">수정</button>'+
+      '<button data-edit="'+e.id+'">수정</button>'+
       (ui.delId===e.id?'<button class="btn danger" data-del2="'+e.id+'">정말 삭제</button>':'<button data-del="'+e.id+'">삭제</button>')+'</div></div>';
   });
   document.getElementById('day').innerHTML=h;
@@ -615,7 +626,8 @@ function renderManage(){
 
   h+=hc;
   h+='<section class="card" id="settings"><h2 class="sec">설정</h2>'+
-    (GH?'<div class="field"><div class="lab">공유 주소</div><div class="fixed">https://seungh-0l.github.io/milcal/</div><div class="sync" id="gh-msg">'+esc(ghMsg)+'</div><button class="btn danger" id="gh-off" style="margin-top:8px">이 기기에서 편집 모드 끄기</button></div>':'')+
+    (GH?'<div class="field"><div class="lab">애플 캘린더 구독 주소</div><div class="fixed" style="word-break:break-all">webcal://raw.githubusercontent.com/seungh-0l/milcal/data/calendar.ics</div></div>'+
+    '<div class="field"><div class="lab">공유 주소</div><div class="fixed">https://seungh-0l.github.io/milcal/</div><div class="sync" id="gh-msg">'+esc(ghMsg)+'</div><button class="btn danger" id="gh-off" style="margin-top:8px">이 기기에서 편집 모드 끄기</button></div>':'')+
     (GH?'':'<div class="field"><div class="lab">공유 링크 (로그인 없이 보기)</div><div class="addhol" style="grid-template-columns:1fr auto;margin-top:0"><input type="text" id="share-url" readonly placeholder="복사 버튼을 누르면 만들어집니다" aria-label="공유 링크"><button class="btn primary" id="share-copy">복사</button></div><div class="sync" id="share-msg"></div></div>')+
     '<div class="row2"><div class="field"><label for="set-enlist">입대일</label><input type="date" id="set-enlist" value="'+S.settings.enlist+'"></div>'+
     '<div class="field"><label for="set-discharge">전역일</label><input type="date" id="set-discharge" value="'+S.settings.discharge+'"></div></div>'+
@@ -863,19 +875,24 @@ function icsInfo(e){
   else if(e.type==='duty'){r.title='근무';r.desc=e.memo||''}
   else{r.title=etcLabel(e);r.desc=e.memo||'';r.a=evDates(e)[0];r.b=evDates(e).slice(-1)[0]}
   return r}
-function buildIcs(e){
-  var r=icsInfo(e),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
-    'UID:'+e.id+'@milcal','DTSTAMP:'+icsUtc(todayStr(),'09:00')];
-  if(r.allDay){L.push('DTSTART;VALUE=DATE:'+icsDate(r.a),'DTEND;VALUE=DATE:'+icsDate(addDays(r.b,1)))}
-  else{L.push('DTSTART:'+icsUtc(r.a,r.ta),'DTEND:'+icsUtc(r.b,r.tb))}
+function vevent(uid,r){
+  var L=['BEGIN:VEVENT','UID:'+uid+'@milcal','DTSTAMP:20260101T000000Z'];
+  if(r.allDay)L.push('DTSTART;VALUE=DATE:'+icsDate(r.a),'DTEND;VALUE=DATE:'+icsDate(addDays(r.b,1)));
+  else L.push('DTSTART:'+icsUtc(r.a,r.ta),'DTEND:'+icsUtc(r.b,r.tb));
   L.push('SUMMARY:'+icsEsc(r.title));if(r.desc)L.push('DESCRIPTION:'+icsEsc(r.desc));
-  L.push('END:VEVENT','END:VCALENDAR');return L.join('\r\n')+'\r\n'}
-function openIcs(e){
-  var ics=buildIcs(e),ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(ios){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);return}
-  var url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'})),a=document.createElement('a');
-  a.href=url;a.download=(icsInfo(e).title.replace(/[\\/:*?"<>|\[\]]/g,'').trim()||'일정')+'.ics';document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(url)},5000)}
+  L.push('END:VEVENT');return L}
+/* 애플 캘린더 구독용 전체 캘린더 */
+function buildCalendar(){
+  var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:군생활','X-WR-TIMEZONE:Asia/Seoul',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H'];
+  S.events.slice().sort(function(a,b){return evStart(a)<evStart(b)?-1:1}).forEach(function(e){
+    L=L.concat(vevent(e.id,icsInfo(e)));
+    if(e.type==='hospital'&&e.rxDays>0){var x=addDays(e.date,e.rxDays);L=L.concat(vevent(e.id+'-rx',{allDay:true,a:x,b:x,title:'처방 약 끝남'+(e.dept?' ('+e.dept+')':'')}))}
+  });
+  L.push('END:VCALENDAR');
+  return L.map(function(l){var o=[],b=new TextEncoder().encode(l);if(b.length<=74)return l;
+    var cur='',n=0;for(var ch of l){var w=new TextEncoder().encode(ch).length;if(n+w>73){o.push(cur);cur=' ';n=1}cur+=ch;n+=w}o.push(cur);return o.join('\r\n')}).join('\r\n')+'\r\n'}
+window.milcalIcs=buildCalendar;
 
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click',function(ev){
@@ -885,7 +902,6 @@ document.addEventListener('click',function(ev){
   if(ds.nav){var l=monthList(),i=l.indexOf(ui.month)+(+ds.nav);if(l[i]){ui.month=l[i];ui.sel=(ym(T)===ui.month)?T:ui.month+'-01';ui.delId=null;renderCalendar()}return}
   if(ds.date){ui.sel=ds.date;ui.delId=null;renderCalendar();return}
   if(el.id==='add-btn'){openForm(null);return}
-  if(ds.ics){var ie=S.events.find(function(x){return x.id===ds.ics});if(ie)openIcs(ie);return}
   if(ds.edit){var e=S.events.find(function(x){return x.id===ds.edit});if(e)openForm(e);return}
   if(ds.del){ui.delId=ds.del;renderDay();return}
   if(ds.del2){S.events=S.events.filter(function(x){return x.id!==ds.del2});ui.delId=null;persist();render();return}
