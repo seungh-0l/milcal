@@ -161,6 +161,8 @@ td.sub{padding-left:14px;font-weight:500!important;font-size:13px;color:var(--mu
 .seg.rb i{width:12px;height:12px;border-radius:99px;background:var(--c);display:inline-block}
 .seg.rb button[aria-pressed="true"]{background:color-mix(in srgb,var(--c) 22%,var(--bg));border-color:var(--c);color:var(--ink)}
 body.ro #add-btn,body.ro .acts,body.ro .gbtns,body.ro [data-gedit],body.ro #settings{display:none!important}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--accent)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -831,6 +833,7 @@ function renderForm(){
     h+='<div class="field"><label for="f-date">날짜</label><input type="date" id="f-date" data-f="date" min="2026-07-01" max="'+S.settings.discharge+'" value="'+F.date+'"></div>'+
       '<div class="field"><label for="f-memo">근무 내용</label><input type="text" id="f-memo" data-f="memo" value="'+esc(F.memo||'')+'" placeholder="예: 당직, 불침번"></div>';
   }
+  if(t)h+='<div class="field"><label class="chk" for="f-cal"><input type="checkbox" id="f-cal"'+(F.noCal?'':' checked')+'> 애플 캘린더에 연동하기</label></div>';
   var err=validate();
   if(err){var p=err.split('|');h+='<div class="err" role="alert">'+esc(p[0])+(p[1]?'<small>'+esc(p[1])+'</small>':'')+'</div>'}
   h+='<div class="sheet-foot"><button class="btn" data-close="1">취소</button><button class="btn primary" id="save-btn"'+((!t||err)?' disabled':'')+'>저장</button></div>';
@@ -851,6 +854,7 @@ function saveForm(){
     if((t==='combat'||((t==='out'||t==='stay')&&F.kind==='포상'))&&F.gr)e.gr=F.gr;
     if(t==='duty')e.memo=F.memo||'';
   }
+  if(F.noCal)e.noCal=true;
   var i=S.events.findIndex(function(x){return x.id===e.id});
   if(i>=0)S.events[i]=e;else S.events.push(e);
   persist();closeForm();render();
@@ -886,7 +890,7 @@ function vevent(uid,r){
 function buildCalendar(){
   var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:군생활','X-WR-TIMEZONE:Asia/Seoul',
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H'];
-  S.events.slice().sort(function(a,b){return evStart(a)<evStart(b)?-1:1}).forEach(function(e){
+  S.events.filter(function(e){return !e.noCal}).sort(function(a,b){return evStart(a)<evStart(b)?-1:1}).forEach(function(e){
     L=L.concat(vevent(e.id,icsInfo(e)));
     if(e.type==='hospital'&&e.rxDays>0){var x=addDays(e.date,e.rxDays);L=L.concat(vevent(e.id+'-rx',{allDay:true,a:x,b:x,title:'처방 약 끝남'+(e.dept?' ('+e.dept+')':'')}))}
   });
@@ -943,6 +947,7 @@ document.addEventListener('input',function(ev){
 });
 document.addEventListener('change',function(ev){
   var el=ev.target,ds=el.dataset;
+  if(el.id==='f-cal'&&F){F.noCal=!el.checked;return}
   if(el.id==='month-select'){ui.month=el.value;ui.sel=(ym(T)===ui.month)?T:ui.month+'-01';ui.delId=null;renderCalendar();return}
   if(F&&ds.f==='date'){if(el.value){F.date=el.value;F.anchor=el.value}renderForm();rxNote();return}
   if(F&&ds.f==='start'){if(el.value){F.start=el.value;if(F.end<F.start)F.end=F.start;F.anchor=F.start;if(F.type==='leave')syncDays()}renderForm();return}
