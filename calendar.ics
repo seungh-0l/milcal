@@ -231,8 +231,8 @@ DTSTAMP:20260101T000000Z
 DTSTART:20270221T233000Z
 DTEND:20270227T120000Z
 SUMMARY:[희망] 휴가 (위로 5·포상 1)
-DESCRIPTION:이전 휴가부터 38일\n다음 휴가까지 172일\n이전
-  출타부터 8일\n다음 출타까지 172일
+DESCRIPTION:이전 휴가부터 38일\n다음 휴가까지 31일\n이전 
+ 출타부터 8일\n다음 출타까지 31일
 END:VEVENT
 BEGIN:VEVENT
 UID:emwywnv1j2154@milcal
@@ -240,8 +240,8 @@ DTSTAMP:20260101T000000Z
 DTSTART;VALUE=DATE:20270226
 DTEND;VALUE=DATE:20270227
 SUMMARY:Cfa lv 1
-DESCRIPTION:이전 휴가부터 42일\n다음 휴가까지 173일\n이전
-  출타부터 12일\n다음 출타까지 173일
+DESCRIPTION:이전 휴가부터 42일\n다음 휴가까지 32일\n이전 
+ 출타부터 12일\n다음 출타까지 32일
 END:VEVENT
 BEGIN:VEVENT
 UID:emxbvuuix9559@milcal
@@ -250,8 +250,8 @@ DTSTART;VALUE=DATE:20270422
 DTEND;VALUE=DATE:20270423
 SUMMARY:병원 · 내과
 DESCRIPTION:처방 90일 · 남은 약 4일에 이어서 (7/25 (일) 종
- 료)\n이전 휴가부터 54일\n다음 휴가까지 118일\n이전 출
- 타부터 54일\n다음 출타까지 118일
+ 료)\n이전 휴가부터 20일\n다음 휴가까지 38일\n이전 출
+ 타부터 20일\n다음 출타까지 38일
 END:VEVENT
 BEGIN:VEVENT
 UID:emxbvvl147551@milcal
@@ -260,8 +260,8 @@ DTSTART;VALUE=DATE:20270722
 DTEND;VALUE=DATE:20270723
 SUMMARY:병원 · 내과
 DESCRIPTION:처방 90일 · 남은 약 3일에 이어서 (10/23 (토) 종
- 료)\n이전 휴가부터 145일\n다음 휴가까지 27일\n이전 출
- 타부터 145일\n다음 출타까지 27일
+ 료)\n이전 휴가부터 1일\n다음 휴가까지 26일\n이전 출타
+ 부터 1일\n다음 출타까지 26일
 END:VEVENT
 BEGIN:VEVENT
 UID:emxbvvl147551-rx@milcal
@@ -276,7 +276,7 @@ DTSTAMP:20260101T000000Z
 DTSTART:20270817T233000Z
 DTEND:20270820T120000Z
 SUMMARY:[희망] 휴가 (연가 3)
-DESCRIPTION:이전 휴가부터 172일\n다음 휴가 없음\n이전 출
- 타부터 172일\n다음 출타 없음
+DESCRIPTION:이전 휴가부터 25일\n다음 휴가까지 87일\n이전 
+ 출타부터 25일\n다음 출타까지 87일
 END:VEVENT
 END:VCALENDAR
