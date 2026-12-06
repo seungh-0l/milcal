@@ -576,7 +576,9 @@ function spanOf(e){
   if(e.type==='stay')return [e.date,addDays(e.date,1)];
   var x=evDates(e);return [x[0],x[x.length-1]]}
 function gapLines(e){
-  var me=S.events.find(function(x){return x.id===e.id})||e,sp=spanOf(me)||[evStart(me),evStart(me)];
+  var me=S.events.find(function(x){return x.id===e.id})||e;return gapFor(spanOf(me)||[evStart(me),evStart(me)],me.id)}
+function gapFor(sp,exId){
+  var me={id:exId};
   function near(types,label){
     var pv=null,nx=null;
     S.events.forEach(function(o){if(o.id===me.id||types.indexOf(o.type)<0)return;var r=spanOf(o);if(!r)return;
@@ -602,7 +604,7 @@ function renderDay(idx){
   var d=ui.sel,hn=holName(d),items=(idx||buildIndex())[d]||[];
   var h='<div class="day-head"><h2>'+(+d.slice(5,7))+'월 '+(+d.slice(8))+'일 ('+DOW[dow(d)]+') <span class="sub">'+(hn?esc(hn)+' · ':'')+(isRestDay(d)?'쉬는 날':'평일')+'</span></h2>'+
     '<button class="btn primary" id="add-btn">일정 추가하기</button></div>';
-  if(!items.length)h+='<p class="none">예정된 일정이 없습니다.</p>';
+  if(!items.length)h+='<p class="none">예정된 일정이 없습니다.</p><p class="none" style="white-space:pre-line;margin-top:6px">'+esc(gapFor([d,d],null))+'</p>';
   items.forEach(function(c){
     var e=c.e;
     if(c.rx){h+='<div class="ev t-rx"><div><b>처방 약 끝남</b><p>'+esc(mdw(e.date)+(e.dept?' '+e.dept:'')+' 처방 '+e.rxDays+'일분'+(rxOf(e).carry?' (이전 처방에 이어서)':''))+'</p></div></div>';return}
