@@ -921,7 +921,13 @@ function buildCalendar(){
   var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:군생활','X-WR-TIMEZONE:Asia/Seoul',
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H'];
   S.events.filter(function(e){return !e.noCal}).sort(function(a,b){return evStart(a)<evStart(b)?-1:1}).forEach(function(e){
-    L=L.concat(vevent(e.id,icsInfo(e)));
+    if(e.type==='leave'&&Object.keys(e.days).some(function(d){return e.days[d]==='가안'})){
+      /* 가안 날짜는 빼고, 남은 날짜를 이어지는 구간별로 넣음 */
+      var ds=range(e.start,e.end).filter(function(d){return e.days[d]&&e.days[d]!=='가안'}),runs=[],cur=null;
+      ds.forEach(function(d){if(cur&&addDays(cur[cur.length-1],1)===d)cur.push(d);else runs.push(cur=[d])});
+      runs.forEach(function(rn,i){var sub={},nt={};rn.forEach(function(d){sub[d]=e.days[d];if(e.notes&&e.notes[d])nt[d]=e.notes[d]});
+        L=L.concat(vevent(e.id+'-'+i,icsInfo({id:e.id,type:'leave',status:e.status,start:rn[0],end:rn[rn.length-1],days:sub,notes:nt})))});
+    }else L=L.concat(vevent(e.id,icsInfo(e)));
     if(e.type==='hospital'&&e.rxDays>0&&rxOf(e).show){var x=rxOf(e).end;L=L.concat(vevent(e.id+'-rx',{allDay:true,a:x,b:x,title:'처방 약 끝남'+(e.dept?' ('+e.dept+')':'')}))}
   });
   L.push('END:VCALENDAR');
