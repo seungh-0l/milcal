@@ -581,8 +581,8 @@ function gapLines(e){
     var pv=null,nx=null;
     S.events.forEach(function(o){if(o.id===me.id||types.indexOf(o.type)<0)return;var r=spanOf(o);if(!r)return;
       if(r[1]<sp[0]&&(!pv||r[1]>pv))pv=r[1];if(r[0]>sp[1]&&(!nx||r[0]<nx))nx=r[0]});
-    return ['이전 '+label+(pv?'부터 '+(toNum(sp[0])-toNum(pv))+'일':' 없음'),'다음 '+label+(nx?'까지 '+(toNum(nx)-toNum(sp[1]))+'일':' 없음')]}
-  return near(['leave'],'휴가').concat(near(['leave','out','stay'],'출타')).join('\n')}
+    return '이전 '+label+(pv?'부터 '+(toNum(sp[0])-toNum(pv))+'일':' 없음')+' · 다음 '+label+(nx?'까지 '+(toNum(nx)-toNum(sp[1]))+'일':' 없음')}
+  return near(['leave'],'휴가')+'\n'+near(['leave','out','stay'],'출타')}
 function describe(e,d){
   var t='',p='';
   if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
