@@ -570,6 +570,19 @@ function renderCalendar(){
   renderDay(idx);
 }
 function statusPill(e){return e.status?'<span class="pill'+(e.status==='확정'?' ok':'')+'">'+e.status+'</span>':''}
+/* 이전·다음 휴가와 출타(휴가·외출·외박, 평일외출 제외)까지 간격 */
+function spanOf(e){
+  if(e.type==='leave'){var ds=range(e.start,e.end).filter(function(d){return e.days[d]&&e.days[d]!=='가안'});return ds.length?[ds[0],ds[ds.length-1]]:null}
+  if(e.type==='stay')return [e.date,addDays(e.date,1)];
+  var x=evDates(e);return [x[0],x[x.length-1]]}
+function gapLines(e){
+  var me=S.events.find(function(x){return x.id===e.id})||e,sp=spanOf(me)||[evStart(me),evStart(me)];
+  function near(types,label){
+    var pv=null,nx=null;
+    S.events.forEach(function(o){if(o.id===me.id||types.indexOf(o.type)<0)return;var r=spanOf(o);if(!r)return;
+      if(r[1]<sp[0]&&(!pv||r[1]>pv))pv=r[1];if(r[0]>sp[1]&&(!nx||r[0]<nx))nx=r[0]});
+    return ['이전 '+label+(pv?'부터 '+(toNum(sp[0])-toNum(pv))+'일':' 없음'),'다음 '+label+(nx?'까지 '+(toNum(nx)-toNum(sp[1]))+'일':' 없음')]}
+  return near(['leave'],'휴가').concat(near(['leave','out','stay'],'출타')).join('\n')}
 function describe(e,d){
   var t='',p='';
   if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
@@ -582,6 +595,7 @@ function describe(e,d){
   else if(e.type==='stay'){t='외박 ('+e.kind+')'+statusPill(e);p=md(e.date)+' 08:30 ~ '+md(addDays(e.date,1))+' 21:00'}
   else if(e.type==='duty'){t='근무';p=e.memo||''}
   else {var mm=(e.memo||'').trim();var rg=(e.start&&e.end>e.start)?md(e.start)+' ~ '+md(e.end):'';if(e.title){t=esc(e.title);p=mm}else if(mm){var ln=mm.split('\n');t=esc(ln[0]);p=ln.slice(1).join('\n')}else{t='기타'}if(rg)p=rg+(p?'\n'+p:'')}
+  p=(p?p+'\n':'')+gapLines(e);
   return {t:t,p:p};
 }
 function renderDay(idx){
@@ -908,6 +922,7 @@ function icsInfo(e){
   else if(e.type==='stay'){r.title=hope+(e.kind==='정기'?qn(e.date)+'분기 정기외박':'외박 ('+e.kind+')');r.allDay=false;r.ta='08:30';r.b=addDays(e.date,1);r.tb='21:00'}
   else if(e.type==='duty'){r.title='근무';r.desc=e.memo||''}
   else{r.title=etcLabel(e);r.desc=e.memo||'';r.a=evDates(e)[0];r.b=evDates(e).slice(-1)[0]}
+  r.desc=(r.desc?r.desc+'\n':'')+gapLines(e);
   return r}
 function vevent(uid,r){
   var L=['BEGIN:VEVENT','UID:'+uid+'@milcal','DTSTAMP:20260101T000000Z'];
