@@ -572,7 +572,7 @@ function renderCalendar(){
 function statusPill(e){return e.status?'<span class="pill'+(e.status==='확정'?' ok':'')+'">'+e.status+'</span>':''}
 /* 이전·다음 휴가와 출타(휴가·외출·외박, 평일외출 제외)까지 간격 */
 function spanOf(e){
-  if(e.type==='leave'){var ds=range(e.start,e.end).filter(function(d){return e.days[d]&&e.days[d]!=='가안'});return ds.length?[ds[0],ds[ds.length-1]]:null}
+  if(e.type==='leave')return [e.start,e.end];
   if(e.type==='stay')return [e.date,addDays(e.date,1)];
   var x=evDates(e);return [x[0],x[x.length-1]]}
 function gapLines(e){
