@@ -191,6 +191,7 @@ var HOL={'2026-07-17':'제헌절','2026-08-15':'광복절','2026-08-17':'대체�
 var FIRST='2026-07', LAST='2028-01';
 var DOW=['일','월','화','수','목','금','토'];
 var KINDS=['연가','위로','포상','청원'];
+var LKINDS=KINDS.concat(['가안']); /* 가안: 종류를 정하지 않은 계획용 휴가. 보유에서만 차감 */
 var OUTK=['정기','포상','위로'];
 var RAINBOW=[['red','빨강','#e5484d'],['orange','주황','#f2802b'],['yellow','노랑','#e8b913'],['green','초록','#30a46c'],['blue','파랑','#3b82f6'],['indigo','남색','#4b4fc4'],['violet','보라','#9b51e0']];
 function rbHex(k){for(var i=0;i<RAINBOW.length;i++)if(RAINBOW[i][0]===k)return RAINBOW[i][2];return ''}
@@ -572,7 +573,7 @@ function statusPill(e){return e.status?'<span class="pill'+(e.status==='확정'?
 function describe(e,d){
   var t='',p='';
   if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
-    t='휴가'+statusPill(e);p=md(e.start)+' 08:30 ~ '+md(e.end)+' 21:00\n'+KINDS.filter(function(k){return c[k]}).map(function(k){return k+' '+c[k]+'일'}).join(' · ')+(e.days[d]?'\n이 날: '+e.days[d]+(e.gr&&e.gr[d]&&grantById(e.gr[d])?' ('+grantById(e.gr[d]).name+')':'')+(e.notes&&e.notes[d]?' · '+e.notes[d]:''):'')}
+    t='휴가'+statusPill(e);p=md(e.start)+' 08:30 ~ '+md(e.end)+' 21:00\n'+LKINDS.filter(function(k){return c[k]}).map(function(k){return k+' '+c[k]+'일'}).join(' · ')+(e.days[d]?'\n이 날: '+e.days[d]+(e.gr&&e.gr[d]&&grantById(e.gr[d])?' ('+grantById(e.gr[d]).name+')':'')+(e.notes&&e.notes[d]?' · '+e.notes[d]:''):'')}
   else if(e.type==='wout'){t='평일외출'+statusPill(e);p='17:30 ~ 21:00'}
   else if(e.type==='combat'){t='전투휴무'+statusPill(e);p='하루 종일'}
   else if(e.type==='training'){var det=e.details&&e.details[d]||'';t='훈련'+(det.indexOf('철야')>=0?'<span class="pill" style="border-color:var(--h-night);color:var(--h-night)">철야</span>':'');p=md(e.start)+' ~ '+md(e.end)+' · 하루 종일'+(det?'\n'+det:'')}
@@ -612,6 +613,11 @@ function grantList(pools){
   return h+'</div>'}
 function addBtns(sec){return '<div class="gbtns"><button class="btn" data-gadd="'+sec+'" data-gplan="0">보유 추가하기</button><button class="btn" data-gadd="'+sec+'" data-gplan="1">예정 추가하기</button></div>'}
 function chOf(list){var h=list.filter(function(e){return e.status==='희망'}).length;return [list.length-h,h]}
+/* 가안으로 쓸 수 있는 보유 휴가 = 연가 남은 일수 + 보유 항목 남은 일수 - 다른 가안 */
+function gaanFree(exId){var n=24-usedLeave('연가',exId);
+  ['leave:위로','leave:포상','leave:청원'].forEach(function(p){grantsOf(p).forEach(function(g){if(!g.plan)n+=g.days-gUse(g.id,exId).u})});
+  return n-usedLeave('가안',exId)}
+function gaanUsedInForm(id){var n=0;if(F&&F.type==='leave')for(var d in F.days){var g=F.gr&&F.gr[d],gr=g&&grantById(g);if(gr&&!gr.plan&&F.days[d]!=='연가'&&F.days[d]!=='가안')n++}return n}
 function leaveCH(kind){var c=0,h=0;S.events.forEach(function(e){if(e.type==='leave')for(var d in e.days)if(e.days[d]===kind){if(e.status==='희망')h++;else c++}});return [c,h]}
 function sumRow(label,ps,ch,bold){return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+label+'</td><td class="num">'+fmt(ps.held,ps.hh)+'</td><td class="num">'+ch[0]+'</td><td class="num">'+fmt(ps.plan,ps.ph)+'</td><td class="num">'+ps.total+'</td></tr>'}
 function renderManage(){
@@ -621,6 +627,8 @@ function renderManage(){
     var lc=leaveCH('연가'),ps=k==='연가'?{held:24-lc[0],hh:lc[1],plan:0,ph:0,total:24}:poolSum('leave:'+k),ch=leaveCH(k);
     for(var f in T0)T0[f]+=ps[f];C0[0]+=ch[0];C0[1]+=ch[1];h+=sumRow(k,ps,ch);
   });
+  var ga=leaveCH('가안'),gn=ga[0]+ga[1];
+  if(gn){h+='<tr><td>가안</td><td class="num">-'+gn+'</td><td class="num">0</td><td class="num">'+gn+'</td><td class="num">0</td></tr>';T0.held-=gn;T0.plan+=gn}
   h+=sumRow('총 휴가 일수',T0,C0,true)+'</tbody></table>'+
     grantList(['leave:위로','leave:포상','leave:청원'])+addBtns('leave')+'</section>';
 
@@ -662,7 +670,7 @@ function renderReview(){
     '<div class="subline num">입대일 '+ec[0]+'.'+(+ec[1])+'.'+(+ec[2])+' · 전역일 '+dc[0]+'.'+(+dc[1])+'.'+(+dc[2])+'</div>'+
     head('지금까지','남음','전체')+row('복무일',served,left,'일')+row('일과일',wPast,wLeft,'일')+row('쉬는 날',served-wPast,left-wLeft,'일')+'</tbody></table></section>';
   /* 출타 집계: 오늘 이전 = 다녀옴, 오늘부터 = 예정 */
-  var L={},O={},P={};KINDS.forEach(function(k){L[k]=[0,0]});
+  var L={},O={},P={};LKINDS.forEach(function(k){L[k]=[0,0]});
   var gl={};
   ['out','stay'].forEach(function(t){OUTK.forEach(function(k){O[t+k]=[0,0]})});
   P.wout=[0,0];P.combat=[0,0];
@@ -671,11 +679,11 @@ function renderReview(){
     else if(e.type==='out'||e.type==='stay'){if(O[e.type+e.kind])O[e.type+e.kind][e.date<T?0:1]++}
     else if(e.type==='wout'||e.type==='combat')P[e.type][e.date<T?0:1]++});
   function sum(keys,src){var a=0,b=0;keys.forEach(function(k){a+=src[k][0];b+=src[k][1]});return [a,b]}
-  var lv=sum(KINDS,L),ot=sum(OUTK.map(function(k){return 'out'+k}),O),st=sum(OUTK.map(function(k){return 'stay'+k}),O);
+  var lv=sum(LKINDS,L),ot=sum(OUTK.map(function(k){return 'out'+k}),O),st=sum(OUTK.map(function(k){return 'stay'+k}),O);
   h+='<section class="card"><h2 class="sec">출타</h2>'+head('다녀옴','예정','합계')+
     row('휴가',lv[0],lv[1],'일')+row('외출',ot[0],ot[1],'회')+row('외박',st[0],st[1],'회')+row('외출·외박 총합',ot[0]+st[0],ot[1]+st[1],'회').replace('<tr>','<tr style="font-weight:700">')+row('평일외출',P.wout[0],P.wout[1],'회')+row('전투휴무',P.combat[0],P.combat[1],'일')+'</tbody></table></section>';
   h+='<section class="card"><h2 class="sec">휴가 구분별</h2>'+head('다녀옴','예정','합계');
-  KINDS.forEach(function(k){h+=row(k,L[k][0],L[k][1],'일');
+  LKINDS.forEach(function(k){if(k==='가안'&&!L[k][0]&&!L[k][1])return;h+=row(k,L[k][0],L[k][1],'일');
     if(k!=='연가')grantsOf('leave:'+k).forEach(function(g){var v=gl[g.id]||[0,0];h+=row(esc(g.name),v[0],v[1],'일','sub')})});
   h+='</tbody></table></section>';
   h+='<section class="card"><h2 class="sec">외출 구분별</h2>'+head('다녀옴','예정','합계');
@@ -769,6 +777,10 @@ function validate(){
     var taken={};S.events.forEach(function(e){if(e.type==='leave'&&e.id!==id)evDates(e).forEach(function(d){taken[d]=1})});
     for(var d in F.days)if(taken[d])return '이미 휴가가 등록된 날짜가 포함되어 있습니다. ('+md(d)+')';
     var c={};for(var k in F.days)c[F.days[k]]=(c[F.days[k]]||0)+1;
+    if(c['가안']){
+      if(F.status==='확정')return '가안이 있는 휴가는 확정할 수 없습니다.|가안을 연가·위로 등 실제 휴가로 바꾼 뒤 확정하세요.';
+      var free=gaanFree(id)-(c['연가']||0)-gaanUsedInForm(id);
+      if(c['가안']>free)return '남은 휴가가 없습니다.|가안으로 쓸 수 있는 보유 휴가 '+Math.max(0,free)+'일, 선택 '+c['가안']+'일.'}
     if(c['연가']){if(usedLeave('연가',id)+c['연가']>24)return '남은 휴가가 없습니다.|연가 남은 '+Math.max(0,24-usedLeave('연가',id))+'일, 선택 '+c['연가']+'일.'}
     for(var i=1;i<KINDS.length;i++){var kd=KINDS[i];if(c[kd]){var er=grantCheck('leave:'+kd,id);
       if(er==='X')return grantsOf('leave:'+kd).length?kd+' 휴가 항목을 골라주세요.':'등록된 '+kd+' 휴가가 없습니다.|휴가·출타 관리 탭에서 보유 또는 예정에 추가하세요.';
@@ -810,8 +822,8 @@ function renderForm(){
       '<div class="field"><label for="f-end">종료일시 (21:00 자동)</label><input type="date" id="f-end" data-f="end" min="'+F.start+'" max="'+S.settings.discharge+'" value="'+F.end+'"></div></div>'+
       '<div class="field"><div class="lab">휴가 세부 내역 입력하기</div><div class="rows">';
     for(var k in F.days)h+='<div class="drow"><span class="dt num'+((dow(k)===0||holName(k))?' sun':dow(k)===6?' sat':'')+'">'+mdw(k)+'</span>'+
-      '<div class="seg sm">'+KINDS.map(function(x){return '<button type="button" data-day="'+k+'" data-val="'+x+'" aria-pressed="'+(F.days[k]===x)+'">'+x+'</button>'}).join('')+'</div>'+
-      (F.days[k]!=='연가'&&grantsOf('leave:'+F.days[k]).length?'<select id="f-gr-'+k+'" data-grday="'+k+'" aria-label="'+md(k)+' 사용할 휴가">'+grantsOf('leave:'+F.days[k]).map(function(g){var r=g.days-gUse(g.id,F.id).u-formUse(g.id,k);return '<option value="'+g.id+'"'+(g.id===F.gr[k]?' selected':'')+'>'+esc(g.name)+' ('+(g.plan?'예정':'보유')+' · 남은 '+r+')</option>'}).join('')+'</select>':'')+
+      '<div class="seg sm">'+LKINDS.map(function(x){return '<button type="button" data-day="'+k+'" data-val="'+x+'" aria-pressed="'+(F.days[k]===x)+'">'+x+'</button>'}).join('')+'</div>'+
+      (F.days[k]!=='연가'&&F.days[k]!=='가안'&&grantsOf('leave:'+F.days[k]).length?'<select id="f-gr-'+k+'" data-grday="'+k+'" aria-label="'+md(k)+' 사용할 휴가">'+grantsOf('leave:'+F.days[k]).map(function(g){var r=g.days-gUse(g.id,F.id).u-formUse(g.id,k);return '<option value="'+g.id+'"'+(g.id===F.gr[k]?' selected':'')+'>'+esc(g.name)+' ('+(g.plan?'예정':'보유')+' · 남은 '+r+')</option>'}).join('')+'</select>':'')+
       '<input type="text" class="lnote" id="f-note-'+k+'" data-note="'+k+'" value="'+esc((F.notes||{})[k]||'')+'" placeholder="메모 (예: 체육대회 포상)" aria-label="'+md(k)+' 메모"></div>';
     h+='</div></div>'+statusField();
   }else if(t==='wout'){
@@ -858,7 +870,7 @@ function rxNote(){var el=document.getElementById('rx-note');if(!el||!F)return;va
 function saveForm(){
   if(!F||!F.type||validate())return;
   var t=F.type,e={id:F.id,type:t};
-  if(t==='leave'){e.start=F.start;e.end=F.end;e.days=F.days;e.status=F.status;e.gr={};for(var gk in F.days)if(F.days[gk]!=='연가'&&F.gr&&F.gr[gk])e.gr[gk]=F.gr[gk];e.notes={};for(var nk in F.days){var nt=((F.notes||{})[nk]||'').trim();if(nt)e.notes[nk]=nt}}
+  if(t==='leave'){e.start=F.start;e.end=F.end;e.days=F.days;e.status=F.status;e.gr={};for(var gk in F.days)if(F.days[gk]!=='연가'&&F.days[gk]!=='가안'&&F.gr&&F.gr[gk])e.gr[gk]=F.gr[gk];e.notes={};for(var nk in F.days){var nt=((F.notes||{})[nk]||'').trim();if(nt)e.notes[nk]=nt}}
   else if(t==='training'){e.start=F.start;e.end=F.end;e.details={};range(F.start,F.end).forEach(function(d){if(F.details[d])e.details[d]=F.details[d]})}
   else{e.date=F.date;
     if(t==='wout'||t==='combat'||t==='out'||t==='stay')e.status=F.status;
@@ -883,7 +895,7 @@ function qn(d){return Math.floor((+d.slice(5,7)-1)/3)+1}
 function icsInfo(e){
   var hope=e.status==='희망'?'[희망] ':'',r={allDay:true,a:evStart(e),b:evStart(e),title:'',desc:''};
   if(e.type==='leave'){var c={};for(var k in e.days)c[e.days[k]]=(c[e.days[k]]||0)+1;
-    r.title=hope+'휴가 ('+KINDS.filter(function(k){return c[k]}).map(function(k){return k+' '+c[k]}).join('·')+')';
+    r.title=hope+'휴가 ('+LKINDS.filter(function(k){return c[k]}).map(function(k){return k+' '+c[k]}).join('·')+')';
     r.allDay=false;r.a=e.start;r.ta='08:30';r.b=e.end;r.tb='21:00';
     var nt=[];for(var d in e.days)if(e.notes&&e.notes[d])nt.push(md(d)+' '+e.notes[d]);r.desc=nt.join('\n')}
   else if(e.type==='wout'){r.title=hope+'평일외출';r.allDay=false;r.ta='17:30';r.tb='21:00'}
@@ -941,7 +953,7 @@ document.addEventListener('click',function(ev){
     else F[ds.set]=ds.val;
     if(ds.set==='kind'&&(F.type==='out'||F.type==='stay'))F.gr=F.kind==='포상'?pickGrant('reward:'+F.type):undefined;
     renderForm();return}
-  if(ds.day&&F){F.days[ds.day]=ds.val;F.gr=F.gr||{};if(ds.val==='연가')delete F.gr[ds.day];else F.gr[ds.day]=pickGrant('leave:'+ds.val,ds.day);renderForm();return}
+  if(ds.day&&F){F.days[ds.day]=ds.val;F.gr=F.gr||{};if(ds.val==='연가'||ds.val==='가안')delete F.gr[ds.day];else F.gr[ds.day]=pickGrant('leave:'+ds.val,ds.day);renderForm();return}
   if(ds.delhol){S.customHolidays.splice(+ds.delhol,1);persist();render();return}
   if(el.id==='gh-save'){saveToken();return}
   if(el.id==='gh-off'){ghTok=null;try{localStorage.removeItem(GH_TK)}catch(e){}setRO(true);return}
