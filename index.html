@@ -613,11 +613,12 @@ function grantList(pools){
   return h+'</div>'}
 function addBtns(sec){return '<div class="gbtns"><button class="btn" data-gadd="'+sec+'" data-gplan="0">보유 추가하기</button><button class="btn" data-gadd="'+sec+'" data-gplan="1">예정 추가하기</button></div>'}
 function chOf(list){var h=list.filter(function(e){return e.status==='희망'}).length;return [list.length-h,h]}
-/* 가안으로 쓸 수 있는 보유 휴가 = 연가 남은 일수 + 보유 항목 남은 일수 - 다른 가안 */
-function gaanFree(exId){var n=24-usedLeave('연가',exId);
-  ['leave:위로','leave:포상','leave:청원'].forEach(function(p){grantsOf(p).forEach(function(g){if(!g.plan)n+=g.days-gUse(g.id,exId).u})});
-  return n-usedLeave('가안',exId)}
-function gaanUsedInForm(id){var n=0;if(F&&F.type==='leave')for(var d in F.days){var g=F.gr&&F.gr[d],gr=g&&grantById(g);if(gr&&!gr.plan&&F.days[d]!=='연가'&&F.days[d]!=='가안')n++}return n}
+/* 가안: 예정 휴가에서 먼저, 남으면 보유 휴가에서 차감. 남은 일수는 희망·확정 사용분을 뺀 것 */
+function leaveFree(exId){var hf=24-usedLeave('연가',exId),pf=0;
+  ['leave:위로','leave:포상','leave:청원'].forEach(function(p){grantsOf(p).forEach(function(g){var r=g.days-gUse(g.id,exId).u;if(g.plan)pf+=r;else hf+=r})});
+  return {held:hf,plan:pf}}
+function gaanSplit(n,exId){var f=leaveFree(exId),b=Math.min(n,Math.max(0,f.plan));return {plan:b,held:n-b,free:f.held+f.plan}}
+function gaanFormOther(){var n=0;if(F&&F.type==='leave')for(var d in F.days)if(F.days[d]!=='가안')n++;return n}
 function leaveCH(kind){var c=0,h=0;S.events.forEach(function(e){if(e.type==='leave')for(var d in e.days)if(e.days[d]===kind){if(e.status==='희망')h++;else c++}});return [c,h]}
 function sumRow(label,ps,ch,bold){return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+label+'</td><td class="num">'+fmt(ps.held,ps.hh)+'</td><td class="num">'+ch[0]+'</td><td class="num">'+fmt(ps.plan,ps.ph)+'</td><td class="num">'+ps.total+'</td></tr>'}
 function renderManage(){
@@ -628,7 +629,9 @@ function renderManage(){
     for(var f in T0)T0[f]+=ps[f];C0[0]+=ch[0];C0[1]+=ch[1];h+=sumRow(k,ps,ch);
   });
   var ga=leaveCH('가안'),gn=ga[0]+ga[1];
-  if(gn){h+='<tr><td>가안</td><td class="num">-'+gn+'</td><td class="num">0</td><td class="num">'+gn+'</td><td class="num">0</td></tr>';T0.held-=gn;T0.plan+=gn}
+  if(gn){/* 가안 이외 사용분을 뺀 남은 일수에서 예정 먼저 차감 */
+    var gp=gaanSplit(gn).plan,gh=gn-gp;
+    h+='<tr><td>가안</td><td class="num">('+gh+')</td><td class="num">0</td><td class="num">('+gp+')</td><td class="num">'+gn+'</td></tr>';T0.hh+=gh;T0.ph+=gp}
   h+=sumRow('총 휴가 일수',T0,C0,true)+'</tbody></table>'+
     grantList(['leave:위로','leave:포상','leave:청원'])+addBtns('leave')+'</section>';
 
@@ -779,8 +782,8 @@ function validate(){
     var c={};for(var k in F.days)c[F.days[k]]=(c[F.days[k]]||0)+1;
     if(c['가안']){
       if(F.status==='확정')return '가안이 있는 휴가는 확정할 수 없습니다.|가안을 연가·위로 등 실제 휴가로 바꾼 뒤 확정하세요.';
-      var free=gaanFree(id)-(c['연가']||0)-gaanUsedInForm(id);
-      if(c['가안']>free)return '남은 휴가가 없습니다.|가안으로 쓸 수 있는 보유 휴가 '+Math.max(0,free)+'일, 선택 '+c['가안']+'일.'}
+      var free=gaanSplit(0,id).free-usedLeave('가안',id)-gaanFormOther();
+      if(c['가안']>free)return '남은 휴가가 없습니다.|가안으로 쓸 수 있는 예정·보유 휴가 '+Math.max(0,free)+'일, 선택 '+c['가안']+'일.'}
     if(c['연가']){if(usedLeave('연가',id)+c['연가']>24)return '남은 휴가가 없습니다.|연가 남은 '+Math.max(0,24-usedLeave('연가',id))+'일, 선택 '+c['연가']+'일.'}
     for(var i=1;i<KINDS.length;i++){var kd=KINDS[i];if(c[kd]){var er=grantCheck('leave:'+kd,id);
       if(er==='X')return grantsOf('leave:'+kd).length?kd+' 휴가 항목을 골라주세요.':'등록된 '+kd+' 휴가가 없습니다.|휴가·출타 관리 탭에서 보유 또는 예정에 추가하세요.';
