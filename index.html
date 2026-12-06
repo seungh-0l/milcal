@@ -494,6 +494,17 @@ function renderSummary(){
 
 /* ---------- 렌더: 달력 ---------- */
 function monthList(){var r=[],y=2026,m=7;while(true){var k=y+'-'+pad(m);r.push(k);if(k===LAST)break;m++;if(m>12){m=1;y++}}return r}
+/* 같은 진료과 처방은 이어서 계산: 이전 약이 남아 있을 때 받은 처방은 이전 종료일부터 이어짐 */
+function rxCalc(list){
+  var by={},out={};
+  list.filter(function(e){return e.type==='hospital'&&e.rxDays>0}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)}).forEach(function(e){
+    var k=(e.dept||'').trim(),prev=k?by[k]:null,base=e.date,carry=0;
+    if(prev&&prev.end>e.date){base=prev.end;carry=toNum(prev.end)-toNum(e.date);prev.show=false}
+    var r={end:addDays(base,e.rxDays),carry:carry,show:true};out[e.id]=r;if(k)by[k]=r;
+  });
+  return out}
+var RX=null;function rxOf(e){if(!RX)RX=rxCalc(S.events);return RX[e.id]||{end:addDays(e.date,e.rxDays),carry:0,show:true}}
+function rxText(e){var r=rxOf(e);return '처방 '+e.rxDays+'일'+(r.carry?' · 남은 약 '+r.carry+'일에 이어서':'')+' ('+mdw(r.end)+' 종료)'}
 function etcLabel(e){return e.title||(e.memo||'').trim().split('\n')[0]||'기타'}
 function isNight(e,d){return (e.details&&e.details[d]||'').indexOf('철야')>=0}
 function segments(){
@@ -505,7 +516,7 @@ function segments(){
     else if(e.type==='stay')r.push({a:e.date,b:addDays(e.date,1),cls:'t-stay',label:'외박',hope:hope});
     else if(e.type==='etc'){ds=evDates(e);r.push({a:ds[0],b:ds[ds.length-1],cls:'t-etc',label:etcLabel(e),color:rbHex(e.color)})}
     else{r.push({a:e.date,b:e.date,cls:'t-'+e.type,label:{wout:'평외',combat:'전휴',out:'외출',duty:'근무',hospital:'병원'}[e.type],hope:hope});
-      if(e.type==='hospital'&&e.rxDays>0){var x=addDays(e.date,e.rxDays);r.push({a:x,b:x,cls:'t-rx',label:'약 끝',hope:true})}}
+      if(e.type==='hospital'&&e.rxDays>0&&rxOf(e).show){var x=rxOf(e).end;r.push({a:x,b:x,cls:'t-rx',label:'약 끝',hope:true})}}
   });
   r.push({a:S.settings.discharge,b:S.settings.discharge,cls:'t-leave',label:'전역'});
   r.sort(function(p,q){return p.a<q.a?-1:p.a>q.a?1:(toNum(q.b)-toNum(q.a))-(toNum(p.b)-toNum(p.a))});
@@ -518,7 +529,7 @@ function buildIndex(){
     if(e.type==='training'){evDates(e).forEach(function(d){var night=(e.details&&e.details[d]||'').indexOf('철야')>=0;put(d,{cls:night?'t-night':'t-training',label:night?'철야':'훈련',e:e})})}
     else if(e.type==='leave')evDates(e).forEach(function(d){put(d,{cls:'t-leave',label:'휴가',hope:hope,e:e})});
     else if(e.type==='stay'){put(e.date,{cls:'t-stay',label:'외박',hope:hope,e:e});put(addDays(e.date,1),{cls:'t-stay',label:'외박',hope:hope,e:e})}
-    else if(e.type==='hospital'){put(e.date,{cls:'t-hospital',label:'병원',e:e});if(e.rxDays>0)put(addDays(e.date,e.rxDays),{cls:'t-rx',label:'약 끝',hope:true,e:e,rx:true})}
+    else if(e.type==='hospital'){put(e.date,{cls:'t-hospital',label:'병원',e:e});if(e.rxDays>0&&rxOf(e).show)put(rxOf(e).end,{cls:'t-rx',label:'약 끝',hope:true,e:e,rx:true})}
     else if(e.type==='etc')evDates(e).forEach(function(d){put(d,{cls:'t-etc',label:etcLabel(e),e:e})});
     else put(e.date,{cls:'t-'+e.type,label:{wout:'평외',combat:'전휴',out:'외출',duty:'근무'}[e.type],hope:hope,e:e});
   });
@@ -565,7 +576,7 @@ function describe(e,d){
   else if(e.type==='wout'){t='평일외출'+statusPill(e);p='17:30 ~ 21:00'}
   else if(e.type==='combat'){t='전투휴무'+statusPill(e);p='하루 종일'}
   else if(e.type==='training'){var det=e.details&&e.details[d]||'';t='훈련'+(det.indexOf('철야')>=0?'<span class="pill" style="border-color:var(--h-night);color:var(--h-night)">철야</span>':'');p=md(e.start)+' ~ '+md(e.end)+' · 하루 종일'+(det?'\n'+det:'')}
-  else if(e.type==='hospital'){t='병원'+(e.dept?' · '+esc(e.dept):'');p=e.rxDays>0?'처방 '+e.rxDays+'일 ('+mdw(addDays(e.date,e.rxDays))+' 종료)':'처방 없음'}
+  else if(e.type==='hospital'){t='병원'+(e.dept?' · '+esc(e.dept):'');p=e.rxDays>0?rxText(e):'처방 없음'}
   else if(e.type==='out'){t='외출 ('+e.kind+')'+statusPill(e);p='08:30 ~ 21:00'}
   else if(e.type==='stay'){t='외박 ('+e.kind+')'+statusPill(e);p=md(e.date)+' 08:30 ~ '+md(addDays(e.date,1))+' 21:00'}
   else if(e.type==='duty'){t='근무';p=e.memo||''}
@@ -579,7 +590,7 @@ function renderDay(idx){
   if(!items.length)h+='<p class="none">예정된 일정이 없습니다.</p>';
   items.forEach(function(c){
     var e=c.e;
-    if(c.rx){h+='<div class="ev t-rx"><div><b>처방 약 끝남</b><p>'+esc(mdw(e.date)+(e.dept?' '+e.dept:'')+' 처방 '+e.rxDays+'일분')+'</p></div></div>';return}
+    if(c.rx){h+='<div class="ev t-rx"><div><b>처방 약 끝남</b><p>'+esc(mdw(e.date)+(e.dept?' '+e.dept:'')+' 처방 '+e.rxDays+'일분'+(rxOf(e).carry?' (이전 처방에 이어서)':''))+'</p></div></div>';return}
     var ds=describe(e,d);
     h+='<div class="ev '+c.cls+'"'+hStyle(e)+'><div><b>'+ds.t+'</b>'+(ds.p?'<p>'+esc(ds.p)+'</p>':'')+'</div><div class="acts">'+
       '<button data-edit="'+e.id+'">수정</button>'+
@@ -681,6 +692,7 @@ function renderReview(){
 }
 
 function render(){
+  RX=null;
   renderSummary();
   document.getElementById('view-cal').hidden=ui.tab!=='cal';
   document.getElementById('view-mng').hidden=ui.tab!=='mng';
@@ -840,7 +852,9 @@ function renderForm(){
   document.getElementById('sheet').innerHTML=h;
   rxNote();
 }
-function rxNote(){var el=document.getElementById('rx-note');if(el&&F)el.textContent=(+F.rxDays>0)?mdw(addDays(F.date,+F.rxDays))+'에 처방 약 끝남으로 표시됩니다.':''}
+function rxNote(){var el=document.getElementById('rx-note');if(!el||!F)return;var n=Math.floor(+F.rxDays||0);if(!(n>0)){el.textContent='';return}
+  var me={id:F.id,type:'hospital',date:F.date,dept:F.dept||'',rxDays:n},r=rxCalc(S.events.filter(function(x){return x.id!==F.id}).concat([me]))[F.id];
+  el.textContent=(r.carry?'같은 과 남은 약 '+r.carry+'일에 이어서 ':'')+mdw(r.end)+'에 처방 약 끝남으로 표시됩니다.'}
 function saveForm(){
   if(!F||!F.type||validate())return;
   var t=F.type,e={id:F.id,type:t};
@@ -874,7 +888,7 @@ function icsInfo(e){
     var nt=[];for(var d in e.days)if(e.notes&&e.notes[d])nt.push(md(d)+' '+e.notes[d]);r.desc=nt.join('\n')}
   else if(e.type==='wout'){r.title=hope+'평일외출';r.allDay=false;r.ta='17:30';r.tb='21:00'}
   else if(e.type==='combat'){r.title=hope+'전투휴무'}
-  else if(e.type==='hospital'){r.title='병원'+(e.dept?' · '+e.dept:'');if(e.rxDays>0)r.desc='처방 '+e.rxDays+'일 ('+mdw(addDays(e.date,e.rxDays))+' 종료)'}
+  else if(e.type==='hospital'){r.title='병원'+(e.dept?' · '+e.dept:'');if(e.rxDays>0)r.desc=rxText(e)}
   else if(e.type==='out'){r.title=hope+(e.kind==='정기'?qn(e.date)+'분기 정기외출':'외출 ('+e.kind+')');r.allDay=false;r.ta='08:30';r.tb='21:00'}
   else if(e.type==='stay'){r.title=hope+(e.kind==='정기'?qn(e.date)+'분기 정기외박':'외박 ('+e.kind+')');r.allDay=false;r.ta='08:30';r.b=addDays(e.date,1);r.tb='21:00'}
   else if(e.type==='duty'){r.title='근무';r.desc=e.memo||''}
@@ -888,11 +902,12 @@ function vevent(uid,r){
   L.push('END:VEVENT');return L}
 /* 애플 캘린더 구독용 전체 캘린더 */
 function buildCalendar(){
+  RX=null;
   var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//milcal//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:군생활','X-WR-TIMEZONE:Asia/Seoul',
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H','X-PUBLISHED-TTL:PT1H'];
   S.events.filter(function(e){return !e.noCal}).sort(function(a,b){return evStart(a)<evStart(b)?-1:1}).forEach(function(e){
     L=L.concat(vevent(e.id,icsInfo(e)));
-    if(e.type==='hospital'&&e.rxDays>0){var x=addDays(e.date,e.rxDays);L=L.concat(vevent(e.id+'-rx',{allDay:true,a:x,b:x,title:'처방 약 끝남'+(e.dept?' ('+e.dept+')':'')}))}
+    if(e.type==='hospital'&&e.rxDays>0&&rxOf(e).show){var x=rxOf(e).end;L=L.concat(vevent(e.id+'-rx',{allDay:true,a:x,b:x,title:'처방 약 끝남'+(e.dept?' ('+e.dept+')':'')}))}
   });
   L.push('END:VCALENDAR');
   return L.map(function(l){var o=[],b=new TextEncoder().encode(l);if(b.length<=74)return l;
@@ -943,7 +958,7 @@ document.addEventListener('input',function(ev){
   if(!F)return;
   if(ds.det){F.details[ds.det]=el.value;return}
   if(ds.note){F.notes=F.notes||{};F.notes[ds.note]=el.value;return}
-  if(ds.f&&ds.f!=='end'&&ds.f!=='start'&&ds.f!=='date'){F[ds.f]=el.value;if(ds.f==='rxDays')rxNote();return}
+  if(ds.f&&ds.f!=='end'&&ds.f!=='start'&&ds.f!=='date'){F[ds.f]=el.value;if(ds.f==='rxDays'||ds.f==='dept')rxNote();return}
 });
 document.addEventListener('change',function(ev){
   var el=ev.target,ds=el.dataset;
