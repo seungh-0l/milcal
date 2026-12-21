@@ -500,7 +500,6 @@ function rxCalc(list){
   var by={},out={};
   list.filter(function(e){return e.type==='hospital'&&e.rxDays>0}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1)}).forEach(function(e){
     var k=(e.dept||'').trim(),prev=k?by[k]:null,base=e.date,carry=0;
-    if(prev&&prev.end>e.date){base=prev.end;carry=toNum(prev.end)-toNum(e.date);prev.show=false}
     var r={end:addDays(base,e.rxDays),carry:carry,show:true};out[e.id]=r;if(k)by[k]=r;
   });
   return out}
